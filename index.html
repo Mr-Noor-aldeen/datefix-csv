@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fix a column of mixed dates</title>
+<meta name="description" content="One column of dates written five different ways, turned into ISO dates. Tells you which ones were genuinely ambiguous instead of guessing silently.">
+<style>
+:root{--ink:#1f1a14;--muted:#6b6157;--line:#e4ddd2;--accent:#b45309;--bg:#faf8f4;--card:#fff;--soft:#fdf4e7}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:880px;margin:0 auto;padding:44px 20px 72px}
+h1{font-size:clamp(27px,4.2vw,38px);line-height:1.14;margin:0 0 12px;letter-spacing:-.02em}
+h2{font-size:17px;margin:0 0 12px}
+.lede{color:var(--muted);margin:0 0 30px;max-width:62ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:0 0 18px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:34px 18px;text-align:center;cursor:pointer;background:var(--card);transition:border-color .15s,background .15s}
+.drop:hover,.drop.hot{border-color:var(--accent);background:var(--soft)}
+.drop strong{display:block;font-size:17px;margin-bottom:4px}
+.drop span{color:var(--muted);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+button{font:inherit;border-radius:9px;padding:9px 15px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#8f4207;color:#fff}
+select,textarea{font:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fff;color:var(--ink);max-width:100%}
+textarea{width:100%;min-height:110px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+label.inline{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ok{color:#166534}
+.amb{color:#a16207}
+.bad{color:#b91c1c}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.hidden{display:none}
+.count{font-variant-numeric:tabular-nums;font-weight:600}
+footer{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.6}
+footer a{color:var(--accent)}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+fieldset{border:0;padding:0;margin:0}
+select{max-width:340px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Fix a column of mixed dates</h1>
+  <p class="lede">An export with <span class="mono">12/03/2026</span>, <span class="mono">3 Mar 2026</span>, <span class="mono">45363</span> and <span class="mono">2026-02-28</span> in the same column. Pick the column, pick how you read day and month, and get one clean ISO date per row. Anything that could be read two ways is marked as such instead of being guessed at quietly.</p>
+
+  <section class="card">
+    <div class="drop" id="drop">
+      <strong>Drop a CSV here</strong>
+      <span>or click to choose a file</span>
+    </div>
+    <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" class="hidden">
+    <p class="note hidden" id="encoding-note"></p>
+    <div class="row">
+      <button id="sample">Try it with a sample file</button>
+      <button id="paste-toggle">Paste instead</button>
+    </div>
+    <div id="paste-wrap" class="hidden" style="margin-top:14px">
+      <textarea id="paste" placeholder="id,signed_on&#10;1,12/03/2026&#10;2,3 Mar 2026"></textarea>
+      <div class="row"><button class="primary" id="paste-go">Use this text</button></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="options">
+    <h2>Which column, and how do you read it</h2>
+    <div class="row" style="margin-top:0">
+      <label class="inline">Date column <select id="column"></select></label>
+    </div>
+    <fieldset class="row">
+      <label class="inline"><input type="radio" name="order" value="dmy" checked> Day first <span class="mono muted">31/01 is 31 January</span></label>
+      <label class="inline"><input type="radio" name="order" value="mdy"> Month first <span class="mono muted">01/31 is 31 January</span></label>
+    </fieldset>
+    <p class="note">This only decides the cases that could go either way, like <span class="mono">03/12/2026</span>. A value that can only be one thing is read the only way it can be. Digits written in Arabic (&#1633;&#1634;&#1635;&#1636;) or Persian are read as ordinary digits, so a file straight out of an Arabic spreadsheet works.</p>
+  </section>
+
+  <section class="card hidden" id="result">
+    <h2>Result</h2>
+    <p class="small" id="summary"></p>
+    <div class="scroll"><table id="preview"></table></div>
+    <div class="row">
+      <button class="primary" id="download">Download the cleaned CSV</button>
+      <button id="reset">Start over</button>
+    </div>
+  </section>
+
+  <footer>
+    Runs entirely in this page. Your file is never uploaded and there is no server behind it.
+    Source and the full list of formats it reads: <a href="https://github.com/Mr-Noor-aldeen/datefix-csv">datefix-csv</a>.
+    Part of a set of small tools for spreadsheet files: <a href="https://mr-noor-aldeen.github.io/csv-tools/">csv-tools</a>.
+  </footer>
+</main>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
